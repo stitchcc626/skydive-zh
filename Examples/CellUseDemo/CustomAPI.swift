@@ -25,6 +25,10 @@ struct CustomAPIConfiguration: Codable, Equatable, Sendable {
         }
     }
 
+    var trimmedModel: String {
+        model.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var trimmedBaseURL: String {
         baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))

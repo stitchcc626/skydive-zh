@@ -20,12 +20,20 @@ struct CustomAPIModeView: View {
                 Text(model.message)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                if !model.canArmControlDemo {
+                if model.canArmControlDemo {
+                    Label("手机控制已就绪，可以直接开始", systemImage: "checkmark.circle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.green)
+                } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("手机控制还没有就绪。请先完成「手机配对」（设置 → 手机配对），并在控制选项里保持「后台继续运行」关闭。")
+                        Text(blockReason)
                             .font(.footnote)
                             .foregroundStyle(.orange)
+                        Text("第三方 API 只替换「大脑」；看屏幕、点按、滑动这些「手」仍然要走 Skydive 原本的「手机配对」。配对是一次性的，之后再换 API 不用重配。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                         Button("打开手机配对") { showPairing = true }
+                            .buttonStyle(.borderedProminent)
                     }
                 }
             } header: {
@@ -97,5 +105,16 @@ struct CustomAPIModeView: View {
         }
         .onAppear { goal = model.customGoal }
         .onChange(of: goal) { _, newValue in model.customGoal = newValue }
+    }
+
+    private var blockReason: String {
+        if !model.hasSession { return "还没有完成「手机配对」：Skydive 需要本机控制权限才能帮你点屏幕。请先连好 LocalDevVPN，再点下面的「打开手机配对」按向导操作。" }
+        if model.agentRun != nil { return "已经有一个任务在运行，请先点「停止」。" }
+        if model.extendedRun { return "请到「手机配对 → 其他控制」里关闭「后台继续运行」。" }
+        if model.backgrounded { return "App 正在后台，回到 Skydive 前台即可。" }
+        if !model.inputReady { return "屏幕/触控还没就绪：请到「打开手机配对」完成屏幕与触控检查。" }
+        if model.evidence.ended { return "上一次运行已结束：请回「手机配对」重新检查/连接。" }
+        if model.extendedRun || !model.canArmControlDemo { return "有一个测试或动作序列占用了控制，请先取消或重新进入「手机配对」检查。" }
+        return "手机控制还没有就绪。"
     }
 }

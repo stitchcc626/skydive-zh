@@ -247,6 +247,13 @@ struct GlideHome: View {
                         Label("使用第三方 API（自定义模型）",systemImage:"key.horizontal")
                             .font(.subheadline.weight(.medium))
                     }.buttonStyle(.bordered).buttonBorderShape(.capsule).padding(.top,14)
+                    let savedConfig = CustomAPIConfiguration.load()
+                    if savedConfig.isValid {
+                        Text("第三方 API 已配置：\(savedConfig.trimmedModel)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.top,6)
+                    }
                 }
                 if live.streaming {
                     Label("正在向 OpenAI 共享屏幕和麦克风",systemImage:"dot.radiowaves.left.and.right")
