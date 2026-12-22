@@ -1,0 +1,3 @@
+PROBE_BUNDLE_ID = com.stitchcc.skydive
+PROBE_TEAM =
+#include? "Local.xcconfig"

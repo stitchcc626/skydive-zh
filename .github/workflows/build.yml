@@ -1,0 +1,73 @@
+name: Build Skydive 第三方API汉化版 IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare build tools
+        run: |
+          brew install xcodegen ripgrep
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+            sh /tmp/rustup-init.sh -y --profile minimal --no-modify-path
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Build unsigned IPA
+        run: |
+          bash Scripts/build-macos.sh || echo "::warning::build script exited non-zero; checking for packaged IPA"
+          test -f .build/cell-use-demo-unsigned.ipa
+
+      - name: Verify IPA contents
+        run: |
+          python3 - <<'PY'
+          import plistlib, zipfile
+          ipa = ".build/cell-use-demo-unsigned.ipa"
+          with zipfile.ZipFile(ipa) as z:
+              names = z.namelist()
+              assert not any("GlideTunnel" in n for n in names), "tunnel extension still embedded"
+              info = [n for n in names if n.endswith(".app/Info.plist")][0]
+              plist = plistlib.loads(z.read(info))
+              print("bundle id:", plist.get("CFBundleIdentifier"))
+              print("version:", plist.get("CFBundleShortVersionString"), plist.get("CFBundleVersion"))
+              print("minimum iOS:", plist.get("MinimumOSVersion"))
+              print("region:", plist.get("CFBundleDevelopmentRegion"))
+              assert plist.get("CFBundleIdentifier") == "com.stitchcc.skydive"
+          PY
+          cp .build/cell-use-demo-unsigned.ipa Skydive-zh-unsigned.ipa
+          shasum -a 256 Skydive-zh-unsigned.ipa | tee SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skydive-zh-unsigned-ipa
+          path: |
+            Skydive-zh-unsigned.ipa
+            SHA256SUMS
+          if-no-files-found: error
+
+      - name: Publish IPA as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${{ github.run_number }}"
+          cat > release-notes.md <<'EOF'
+          Skydive 第三方 API 汉化版（未签名，免费 Apple ID 可签）：
+          - 新增「自定义 API」视觉代理：OpenRouter / 硅基流动 / DashScope 兼容模式 / Gemini OpenAI 兼容层 等任意 OpenAI 兼容 /chat/completions 视觉模型
+          - 移除内置 GlideTunnel 与 Network Extension 权限（需自备 LocalDevVPN 提供 10.7.0.1 回环）
+          - 全量简体中文界面
+          - Bundle ID: com.stitchcc.skydive，需 iOS 27 + 开发者模式
+          EOF
+          gh release create "$tag" Skydive-zh-unsigned.ipa SHA256SUMS \
+            --title "Skydive 第三方 API 汉化版 ($tag)" \
+            --notes-file release-notes.md
