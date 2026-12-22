@@ -175,18 +175,9 @@ actor CustomAPIAgent: PhoneAgent {
                 ["type": "image_url", "image_url": ["url": imageURI]]
             ]
         ]
-        func body(responseFormat: Bool) -> Data? {
-            var payload: [String: Any] = [
-                "model": configuration.model.trimmingCharacters(in: .whitespacesAndNewlines),
-                "messages": [system, user],
-                "temperature": 0,
-                "stream": false
-            ]
-            if responseFormat { payload["response_format"] = ["type": "json_object"] }
-            return try? JSONSerialization.data(withJSONObject: payload)
-        }
-
-        func perform(_ responseFormat: Bool) async throws -> (Data, HTTPURLResponse) {
+        var data = Data()
+        var http: HTTPURLResponse?
+        for responseFormat in [true, false] {
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.timeoutInterval = 90
@@ -195,22 +186,30 @@ actor CustomAPIAgent: PhoneAgent {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("Skydive/1.0", forHTTPHeaderField: "User-Agent")
             if url.host?.contains("openrouter.ai") == true {
-                request.setValue("https://github.com/stitchcc626/skydive-ios", forHTTPHeaderField: "HTTP-Referer")
+                request.setValue("https://github.com/stitchcc626/skydive-zh", forHTTPHeaderField: "HTTP-Referer")
                 request.setValue("Skydive", forHTTPHeaderField: "X-Title")
             }
-            request.httpBody = body(responseFormat: responseFormat)
-            let (data, response) = try await URLSession.shared.data(for: request)
+            var payload: [String: Any] = [
+                "model": configuration.model.trimmingCharacters(in: .whitespacesAndNewlines),
+                "messages": [system, user],
+                "temperature": 0,
+                "stream": false
+            ]
+            if responseFormat { payload["response_format"] = ["type": "json_object"] }
+            request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+            let (responseData, response) = try await URLSession.shared.data(for: request)
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse else { throw Failure.transport }
-            return (data, http)
-        }
-
-        do {
-            var (data, http) = try await perform(true)
-            if http.statusCode == 400 || http.statusCode == 422 {
+            guard let responseHTTP = response as? HTTPURLResponse else { throw Failure.transport }
+            data = responseData
+            http = responseHTTP
+            if responseHTTP.statusCode == 400 || responseHTTP.statusCode == 422, responseFormat {
                 // 有些提供方不支持 response_format，去掉再试一次。
-                (data, http) = try await perform(false)
+                continue
             }
+            break
+        }
+        do {
+            guard let http else { throw Failure.transport }
             guard http.statusCode == 200 else {
                 let reason = Self.errorMessage(from: data) ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
                 throw Failure.http(http.statusCode, reason)
