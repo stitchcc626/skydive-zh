@@ -1,5 +1,6 @@
 import DeviceHubMedia
 import SwiftUI
+import PhoneProbeCore
 import DeviceHubClient
 import DeviceHubCore
 import NetworkExtension
@@ -224,8 +225,10 @@ struct PhoneSetup: View {
         work = Task {
             if model.hasSession || model.agentRun != nil || model.initialized { await model.stop() }
             guard !Task.isCancelled else { return }
-            if model.localConnection.status != .connected {
-                if !Task.isCancelled { fail("请先安装并连接 LocalDevVPN（免费 Apple ID 无法使用内置 GlideTunnel），再回来重试。",settings:true) }
+            // 免费账号版：没有内置 GlideTunnel 扩展，改为直接检测 LocalDevVPN 是否已经把 10.7.0.1 的流量送进 utun。
+            let vpnReady = (try? ConnectionRoute(mode: .localVPN, peer: model.vpnPeer)).map(VPNRouteCheck.status(for:)) == .tunnel
+            if !vpnReady {
+                if !Task.isCancelled { fail("还没有检测到 LocalDevVPN 的隧道路由：请打开 LocalDevVPN 点「连接」，在「设置 → VPN」里确认它显示“已连接”，保持 Wi‑Fi 开启，然后点“重试”。",settings:true) }
                 return
             }
             guard !Task.isCancelled else { return }
